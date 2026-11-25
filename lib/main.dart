@@ -20,10 +20,7 @@ void main() async {
 class YanabiaApp extends StatelessWidget {
   final String initialRoute;
 
-  const YanabiaApp({
-    super.key,
-    this.initialRoute = AppRoutes.login,
-  });
+  const YanabiaApp({super.key, this.initialRoute = AppRoutes.login});
 
   @override
   Widget build(BuildContext context) {
@@ -34,10 +31,7 @@ class YanabiaApp extends StatelessWidget {
 
       // Arabic RTL Configuration
       locale: const Locale('ar', 'SA'),
-      supportedLocales: const [
-        Locale('ar', 'SA'),
-        Locale('ar'),
-      ],
+      supportedLocales: const [Locale('ar', 'SA'), Locale('ar')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
