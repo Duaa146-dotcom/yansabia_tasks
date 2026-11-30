@@ -59,18 +59,9 @@ class MockAuthService implements AuthService {
 
   // Mock Departments strictly matching `department` table
   static const List<DepartmentModel> mockDepartments = [
-    DepartmentModel(
-      id: 1,
-      name: 'قسم تقنية المعلومات',
-    ),
-    DepartmentModel(
-      id: 2,
-      name: 'قسم الرعاية الاجتماعية',
-    ),
-    DepartmentModel(
-      id: 3,
-      name: 'قسم تنمية الموارد المالية',
-    ),
+    DepartmentModel(id: 1, name: 'قسم تقنية المعلومات'),
+    DepartmentModel(id: 2, name: 'قسم الرعاية الاجتماعية'),
+    DepartmentModel(id: 3, name: 'قسم تنمية الموارد المالية'),
   ];
 
   // Mock Manager matching Figma screenshot identity
@@ -88,7 +79,7 @@ class MockAuthService implements AuthService {
     UserModel(
       id: 2,
       departmentId: 1,
-      name: 'م. أحمد الكعبي',
+      name: 'م. أحمد صالح',
       userName: 'ahmed.k',
       jobTitle: 'مهندس برمجيات أول',
       role: UserRole.employee,

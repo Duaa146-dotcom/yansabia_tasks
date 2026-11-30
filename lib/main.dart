@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/constants/app_routes.dart';
 import 'core/theme/app_theme.dart';
@@ -9,6 +10,13 @@ import 'features/tasks/screens/main_shell_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent, // إزالة الظل وجعل الخلفية شفافة
+      statusBarIconBrightness:
+          Brightness.dark, // جعل أيقونات الساعة والبطارية داكنة لتظهر بوضوح
+    ),
+  );
   // Restore saved session if rememberMe was previously selected
   final authService = MockAuthService();
   final savedUser = await authService.loadSavedSession();

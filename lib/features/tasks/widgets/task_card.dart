@@ -37,12 +37,12 @@ class TaskCard extends StatelessWidget {
         yesterday.month == date.month &&
         yesterday.day == date.day;
 
-    final timeString = DateFormat('hh:mm a', 'ar').format(date);
+    // final timeString = DateFormat('hh:mm a', 'ar').format(date);
 
     if (isToday) {
-      return 'اليوم، $timeString';
+      return 'اليوم';
     } else if (isYesterday) {
-      return 'أمس، $timeString';
+      return 'أمس';
     } else {
       return DateFormat('yyyy/MM/dd', 'ar').format(date);
     }
@@ -142,7 +142,7 @@ class TaskCard extends StatelessWidget {
                             children: [
                               // Clock Icon + Formatted Time
                               const Icon(
-                                Icons.access_time_rounded,
+                                Icons.calendar_month_outlined,
                                 size: 16,
                                 color: AppColors.textMuted,
                               ),
