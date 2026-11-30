@@ -21,7 +21,7 @@ class MainShellScreen extends StatefulWidget {
 class _MainShellScreenState extends State<MainShellScreen> {
   int _currentIndex = 0;
   int _myTasksRefreshTrigger = 0;
-  final AuthService _authService = MockAuthService();
+  final AuthService _authService = LaravelAuthService();
   String _departmentName = 'قسم تقنية المعلومات';
   bool _isDownloadingPdf = false;
 

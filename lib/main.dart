@@ -18,7 +18,7 @@ void main() async {
     ),
   );
   // Restore saved session if rememberMe was previously selected
-  final authService = MockAuthService();
+  final authService = LaravelAuthService();
   final savedUser = await authService.loadSavedSession();
   final initialRoute = savedUser != null ? AppRoutes.home : AppRoutes.login;
 

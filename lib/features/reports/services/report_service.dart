@@ -7,6 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../../../core/constants/api_endpoints.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../models/report_filter.dart';
 import '../models/report_model.dart';
 import '../utils/report_date_utils.dart';
@@ -19,7 +22,64 @@ abstract class ReportService {
   Future<TaskReportSummary> generateReport(ReportFilter filter);
   Future<Uint8List> generatePdfReport(TaskReportSummary report);
   Future<void> exportAndDownloadReport(
-      TaskReportSummary report, BuildContext context);
+    TaskReportSummary report,
+    BuildContext context,
+  );
+}
+
+/// Real Laravel REST API Implementation calling `GET /api/v1/reports/summary`
+/// while maintaining high-fidelity offline/local Arabic RTL PDF generation.
+class LaravelReportService implements ReportService {
+  final ApiClient _apiClient = ApiClient();
+  final MockReportService _pdfDelegate = MockReportService();
+
+  @override
+  Future<TaskReportSummary> generateReport(ReportFilter filter) async {
+    try {
+      final startFormatted =
+          '${filter.startDate.year.toString().padLeft(4, '0')}-${filter.startDate.month.toString().padLeft(2, '0')}-${filter.startDate.day.toString().padLeft(2, '0')}';
+      final endFormatted =
+          '${filter.endDate.year.toString().padLeft(4, '0')}-${filter.endDate.month.toString().padLeft(2, '0')}-${filter.endDate.day.toString().padLeft(2, '0')}';
+
+      final queryParams = <String, dynamic>{
+        'filter_type': filter.dateFilterType.value,
+        'start_date': startFormatted,
+        'end_date': endFormatted,
+      };
+
+      if (filter.userId != null && filter.userId! > 0) {
+        queryParams['user_id'] = filter.userId;
+      }
+
+      final response = await _apiClient.get(
+        ApiEndpoints.reportsSummary,
+        queryParams: queryParams,
+      );
+
+      if (response is Map && response['data'] is Map) {
+        final data = response['data'] as Map<String, dynamic>;
+        return TaskReportSummary.fromJson(data, filter);
+      }
+
+      throw ApiException(message: 'استجابة تقرير غير متوقعة من الخادم');
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(message: 'تعذر جلب التقرير: ${e.toString()}');
+    }
+  }
+
+  @override
+  Future<Uint8List> generatePdfReport(TaskReportSummary report) {
+    return _pdfDelegate.generatePdfReport(report);
+  }
+
+  @override
+  Future<void> exportAndDownloadReport(
+    TaskReportSummary report,
+    BuildContext context,
+  ) {
+    return _pdfDelegate.exportAndDownloadReport(report, context);
+  }
 }
 
 /// In-Memory Mock Implementation calculating live statistics dynamically from TaskModel,
@@ -27,36 +87,44 @@ abstract class ReportService {
 /// and providing instant "Open File" and "Share" options.
 class MockReportService implements ReportService {
   final TaskService _taskService;
-  static const MethodChannel _mediaStoreChannel =
-      MethodChannel('com.example.yansabia_tasks/media_store');
+  static const MethodChannel _mediaStoreChannel = MethodChannel(
+    'com.example.yansabia_tasks/media_store',
+  );
 
   MockReportService({TaskService? taskService})
-      : _taskService = taskService ?? MockTaskService();
+    : _taskService = taskService ?? LaravelTaskService();
 
   @override
   Future<TaskReportSummary> generateReport(ReportFilter filter) async {
     await Future.delayed(const Duration(milliseconds: 150));
 
-    final allTasks = await _taskService.getTasks(
-      userId: filter.userId,
-    );
+    final allTasks = await _taskService.getTasks(userId: filter.userId);
 
     // Dynamically filter tasks whose start_date falls within the filter range
     final filtered = allTasks.where((t) {
-      final taskDate =
-          DateTime(t.startDate.year, t.startDate.month, t.startDate.day);
+      final taskDate = DateTime(
+        t.startDate.year,
+        t.startDate.month,
+        t.startDate.day,
+      );
       final start = DateTime(
-          filter.startDate.year, filter.startDate.month, filter.startDate.day);
-      final end = DateTime(filter.endDate.year, filter.endDate.month,
-          filter.endDate.day, 23, 59, 59);
+        filter.startDate.year,
+        filter.startDate.month,
+        filter.startDate.day,
+      );
+      final end = DateTime(
+        filter.endDate.year,
+        filter.endDate.month,
+        filter.endDate.day,
+        23,
+        59,
+        59,
+      );
       return (taskDate.isAfter(start) || taskDate.isAtSameMomentAs(start)) &&
           (taskDate.isBefore(end) || taskDate.isAtSameMomentAs(end));
     }).toList();
 
-    return TaskReportSummary.fromTasks(
-      filter: filter,
-      taskList: filtered,
-    );
+    return TaskReportSummary.fromTasks(filter: filter, taskList: filtered);
   }
 
   /// Formats explicit, detailed report period text for the PDF header
@@ -109,10 +177,7 @@ class MockReportService implements ReportService {
       }
     }
 
-    final theme = pw.ThemeData.withFont(
-      base: baseFont,
-      bold: boldFont,
-    );
+    final theme = pw.ThemeData.withFont(base: baseFont, bold: boldFont);
 
     const primaryColor = PdfColor.fromInt(0xFF0F6848);
     const accentColor = PdfColor.fromInt(0xFF8B1D2C);
@@ -137,8 +202,7 @@ class MockReportService implements ReportService {
               padding: const pw.EdgeInsets.all(14),
               decoration: pw.BoxDecoration(
                 color: lightBgColor,
-                borderRadius:
-                    const pw.BorderRadius.all(pw.Radius.circular(12)),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(12)),
                 border: pw.Border.all(color: greyBorder, width: 1),
               ),
               child: pw.Row(
@@ -217,12 +281,15 @@ class MockReportService implements ReportService {
                 pw.Expanded(
                   child: pw.Container(
                     padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: pw.BoxDecoration(
                       color: PdfColors.white,
                       border: pw.Border.all(color: greyBorder),
-                      borderRadius:
-                          const pw.BorderRadius.all(pw.Radius.circular(8)),
+                      borderRadius: const pw.BorderRadius.all(
+                        pw.Radius.circular(8),
+                      ),
                     ),
                     child: pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -231,7 +298,9 @@ class MockReportService implements ReportService {
                           'الموظف:',
                           textDirection: pw.TextDirection.rtl,
                           style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold, fontSize: 11),
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 11,
+                          ),
                         ),
                         pw.Text(
                           report.filter.userName ?? 'م. أحمد الكعبي',
@@ -246,12 +315,15 @@ class MockReportService implements ReportService {
                 pw.Expanded(
                   child: pw.Container(
                     padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: pw.BoxDecoration(
                       color: PdfColors.white,
                       border: pw.Border.all(color: greyBorder),
-                      borderRadius:
-                          const pw.BorderRadius.all(pw.Radius.circular(8)),
+                      borderRadius: const pw.BorderRadius.all(
+                        pw.Radius.circular(8),
+                      ),
                     ),
                     child: pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -260,7 +332,9 @@ class MockReportService implements ReportService {
                           'القسم:',
                           textDirection: pw.TextDirection.rtl,
                           style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold, fontSize: 11),
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 11,
+                          ),
                         ),
                         pw.Text(
                           'قسم تقنية المعلومات',
@@ -278,23 +352,24 @@ class MockReportService implements ReportService {
 
             // 3. Summary Statistics Cards Row
             pw.Container(
-              padding:
-                  const pw.EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+              padding: const pw.EdgeInsets.symmetric(
+                vertical: 14,
+                horizontal: 16,
+              ),
               decoration: pw.BoxDecoration(
                 color: primaryColor,
-                borderRadius:
-                    const pw.BorderRadius.all(pw.Radius.circular(10)),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(10)),
               ),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
                 children: [
-                  _buildPdfStatItem('معدل الإنجاز',
-                      '%${report.completionRate.toStringAsFixed(0)}'),
+                  _buildPdfStatItem(
+                    'معدل الإنجاز',
+                    '%${report.completionRate.toStringAsFixed(0)}',
+                  ),
                   _buildPdfStatItem('إجمالي المهام', '${report.totalTasks}'),
-                  _buildPdfStatItem(
-                      'مهمة منجزة', '${report.completedTasks}'),
-                  _buildPdfStatItem(
-                      'قيد التنفيذ', '${report.inProgressTasks}'),
+                  _buildPdfStatItem('مهمة منجزة', '${report.completedTasks}'),
+                  _buildPdfStatItem('قيد التنفيذ', '${report.inProgressTasks}'),
                   _buildPdfStatItem('لم تبدأ', '${report.notStartedTasks}'),
                 ],
               ),
@@ -325,14 +400,17 @@ class MockReportService implements ReportService {
                 alignment: pw.Alignment.center,
                 decoration: pw.BoxDecoration(
                   border: pw.Border.all(color: greyBorder),
-                  borderRadius:
-                      const pw.BorderRadius.all(pw.Radius.circular(8)),
+                  borderRadius: const pw.BorderRadius.all(
+                    pw.Radius.circular(8),
+                  ),
                 ),
                 child: pw.Text(
                   'لا توجد مهام مسجلة ضمن هذه الفترة الزمنية المختارة',
                   textDirection: pw.TextDirection.rtl,
                   style: const pw.TextStyle(
-                      fontSize: 12, color: PdfColors.grey600),
+                    fontSize: 12,
+                    color: PdfColors.grey600,
+                  ),
                 ),
               )
             else
@@ -348,19 +426,33 @@ class MockReportService implements ReportService {
                 children: [
                   // Table Header: col 0 is far left, col 4 is far right
                   pw.TableRow(
-                    decoration:
-                        const pw.BoxDecoration(color: lightBgColor),
+                    decoration: const pw.BoxDecoration(color: lightBgColor),
                     children: [
-                      _buildTableCell('تاريخ البدء',
-                          isHeader: true, alignment: pw.Alignment.center),
-                      _buildTableCell('الحالة',
-                          isHeader: true, alignment: pw.Alignment.center),
-                      _buildTableCell('الأولوية',
-                          isHeader: true, alignment: pw.Alignment.center),
-                      _buildTableCell('عنوان المهمة والوصف',
-                          isHeader: true, alignment: pw.Alignment.centerRight),
-                      _buildTableCell('#',
-                          isHeader: true, alignment: pw.Alignment.center),
+                      _buildTableCell(
+                        'تاريخ البدء',
+                        isHeader: true,
+                        alignment: pw.Alignment.center,
+                      ),
+                      _buildTableCell(
+                        'الحالة',
+                        isHeader: true,
+                        alignment: pw.Alignment.center,
+                      ),
+                      _buildTableCell(
+                        'الأولوية',
+                        isHeader: true,
+                        alignment: pw.Alignment.center,
+                      ),
+                      _buildTableCell(
+                        'عنوان المهمة والوصف',
+                        isHeader: true,
+                        alignment: pw.Alignment.centerRight,
+                      ),
+                      _buildTableCell(
+                        '#',
+                        isHeader: true,
+                        alignment: pw.Alignment.center,
+                      ),
                     ],
                   ),
                   // Table Data Rows
@@ -377,19 +469,27 @@ class MockReportService implements ReportService {
                       ),
                       children: [
                         // Col 0 (Far Left): تاريخ البدء
-                        _buildTableCell(taskDateFormatted,
-                            alignment: pw.Alignment.center),
+                        _buildTableCell(
+                          taskDateFormatted,
+                          alignment: pw.Alignment.center,
+                        ),
                         // Col 1: الحالة
-                        _buildTableCell(task.status.arabicLabel,
-                            alignment: pw.Alignment.center),
+                        _buildTableCell(
+                          task.status.arabicLabel,
+                          alignment: pw.Alignment.center,
+                        ),
                         // Col 2: الأولوية
-                        _buildTableCell(task.priority.arabicLabel,
-                            alignment: pw.Alignment.center),
+                        _buildTableCell(
+                          task.priority.arabicLabel,
+                          alignment: pw.Alignment.center,
+                        ),
                         // Col 3: عنوان المهمة والوصف
                         pw.Container(
                           alignment: pw.Alignment.centerRight,
                           padding: const pw.EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 6),
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
                           child: pw.Column(
                             crossAxisAlignment: pw.CrossAxisAlignment.start,
                             children: [
@@ -398,8 +498,9 @@ class MockReportService implements ReportService {
                                 textDirection: pw.TextDirection.rtl,
                                 textAlign: pw.TextAlign.right,
                                 style: pw.TextStyle(
-                                    fontWeight: pw.FontWeight.bold,
-                                    fontSize: 10),
+                                  fontWeight: pw.FontWeight.bold,
+                                  fontSize: 10,
+                                ),
                               ),
                               if (task.description != null &&
                                   task.description!.isNotEmpty) ...[
@@ -409,16 +510,19 @@ class MockReportService implements ReportService {
                                   textDirection: pw.TextDirection.rtl,
                                   textAlign: pw.TextAlign.right,
                                   style: const pw.TextStyle(
-                                      fontSize: 8.5,
-                                      color: PdfColors.grey700),
+                                    fontSize: 8.5,
+                                    color: PdfColors.grey700,
+                                  ),
                                 ),
                               ],
                             ],
                           ),
                         ),
                         // Col 4 (Far Right): #
-                        _buildTableCell('$index',
-                            alignment: pw.Alignment.center),
+                        _buildTableCell(
+                          '$index',
+                          alignment: pw.Alignment.center,
+                        ),
                       ],
                     );
                   }),
@@ -448,10 +552,7 @@ class MockReportService implements ReportService {
         pw.Text(
           label,
           textDirection: pw.TextDirection.rtl,
-          style: const pw.TextStyle(
-            color: PdfColors.white,
-            fontSize: 9,
-          ),
+          style: const pw.TextStyle(color: PdfColors.white, fontSize: 9),
         ),
       ],
     );
@@ -480,12 +581,15 @@ class MockReportService implements ReportService {
 
   @override
   Future<void> exportAndDownloadReport(
-      TaskReportSummary report, BuildContext context) async {
+    TaskReportSummary report,
+    BuildContext context,
+  ) async {
     try {
       // 1. Generate the PDF bytes
       final bytes = await generatePdfReport(report);
-      final employeeName =
-          sanitizeFileName(report.filter.userName ?? 'احمد_الكعبي');
+      final employeeName = sanitizeFileName(
+        report.filter.userName ?? 'احمد_الكعبي',
+      );
       final periodType = report.filter.dateFilterType.value;
       final timestamp = DateTime.now().millisecondsSinceEpoch;
       final filename =
@@ -498,10 +602,7 @@ class MockReportService implements ReportService {
         try {
           final result = await _mediaStoreChannel.invokeMethod<String>(
             'saveToDownloads',
-            {
-              'bytes': bytes,
-              'fileName': filename,
-            },
+            {'bytes': bytes, 'fileName': filename},
           );
           if (result != null && result.isNotEmpty) {
             savedPath = result;
@@ -514,7 +615,8 @@ class MockReportService implements ReportService {
         try {
           Directory? targetDirectory;
           if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-            targetDirectory = await getDownloadsDirectory() ??
+            targetDirectory =
+                await getDownloadsDirectory() ??
                 await getApplicationDocumentsDirectory();
           } else {
             targetDirectory = await getApplicationDocumentsDirectory();
@@ -534,13 +636,18 @@ class MockReportService implements ReportService {
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          actionsPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 10,
+          ),
+          actionsPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
           title: Row(
             children: [
               Container(
@@ -634,15 +741,14 @@ class MockReportService implements ReportService {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
               ),
               onPressed: () {
                 Navigator.of(ctx).pop();
-                Printing.sharePdf(
-                  bytes: bytes,
-                  filename: filename,
-                );
+                Printing.sharePdf(bytes: bytes, filename: filename);
               },
               icon: const Icon(Icons.share_rounded, size: 16),
               label: const Text(
@@ -660,8 +766,10 @@ class MockReportService implements ReportService {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
               ),
               onPressed: () async {
                 Navigator.of(ctx).pop();
@@ -678,8 +786,11 @@ class MockReportService implements ReportService {
                   await Printing.layoutPdf(onLayout: (_) => bytes);
                 }
               },
-              icon: const Icon(Icons.remove_red_eye_outlined,
-                  color: Colors.white, size: 16),
+              icon: const Icon(
+                Icons.remove_red_eye_outlined,
+                color: Colors.white,
+                size: 16,
+              ),
               label: const Text(
                 'فتح الملف',
                 style: TextStyle(
@@ -703,8 +814,9 @@ class MockReportService implements ReportService {
             ),
             backgroundColor: const Color(0xFFDC2626),
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }

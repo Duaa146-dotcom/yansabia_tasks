@@ -22,8 +22,8 @@ class AddTaskBottomSheet extends StatefulWidget {
 }
 
 class _AddTaskBottomSheetState extends State<AddTaskBottomSheet> {
-  final TaskService _taskService = MockTaskService();
-  final AuthService _authService = MockAuthService();
+  final TaskService _taskService = LaravelTaskService();
+  final AuthService _authService = LaravelAuthService();
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();

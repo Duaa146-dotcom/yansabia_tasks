@@ -1,6 +1,6 @@
 import 'user_role.dart';
 
-/// User Model matching MySQL `users` table schema
+/// User Model matching MySQL `users` table schema & Laravel API Contract
 class UserModel {
   final int id;
   final int departmentId;
@@ -23,12 +23,16 @@ class UserModel {
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
-      id: json['id'] as int,
-      departmentId: json['department_id'] as int,
-      name: json['name'] as String,
-      userName: json['user_name'] as String,
-      jobTitle: json['job_title'] as String,
-      role: UserRole.fromString(json['role'] as String?),
+      id: json['id'] is int ? json['id'] as int : int.parse(json['id'].toString()),
+      departmentId: json['department_id'] is int
+          ? json['department_id'] as int
+          : (json['department_id'] != null
+              ? int.parse(json['department_id'].toString())
+              : 1),
+      name: json['name']?.toString() ?? '',
+      userName: json['user_name']?.toString() ?? '',
+      jobTitle: json['job_title']?.toString() ?? '',
+      role: UserRole.fromString(json['role']?.toString()),
     );
   }
 

@@ -1,4 +1,4 @@
-/// Department Model matching MySQL `department` table schema
+/// Department Model matching MySQL `department` table schema & Laravel API Contract
 class DepartmentModel {
   final int id;
   final String name;
@@ -10,8 +10,8 @@ class DepartmentModel {
 
   factory DepartmentModel.fromJson(Map<String, dynamic> json) {
     return DepartmentModel(
-      id: json['id'] as int,
-      name: json['name'] as String,
+      id: json['id'] is int ? json['id'] as int : int.parse(json['id'].toString()),
+      name: json['name']?.toString() ?? '',
     );
   }
 

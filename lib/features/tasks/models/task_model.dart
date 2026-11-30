@@ -1,7 +1,7 @@
 import 'task_status.dart';
 import 'task_priority.dart';
 
-/// Task Model matching MySQL `tasks` table schema
+/// Task Model matching MySQL `tasks` table schema & Laravel REST API Contract
 class TaskModel {
   final int id;
   final int userId;
@@ -25,28 +25,60 @@ class TaskModel {
   bool get isInProgress => status == TaskStatus.inProgress;
   bool get isNotStarted => status == TaskStatus.notStarted;
 
+  static DateTime _parseDate(dynamic dateVal) {
+    if (dateVal == null) return DateTime.now();
+    if (dateVal is DateTime) return dateVal;
+    final dateStr = dateVal.toString();
+    try {
+      return DateTime.parse(dateStr);
+    } catch (_) {
+      // If date is like '2026-01-20' or has custom format
+      try {
+        final parts = dateStr.split('-');
+        if (parts.length == 3) {
+          return DateTime(
+            int.parse(parts[0]),
+            int.parse(parts[1]),
+            int.parse(parts[2].substring(0, 2)),
+          );
+        }
+      } catch (_) {}
+      return DateTime.now();
+    }
+  }
+
   factory TaskModel.fromJson(Map<String, dynamic> json) {
     return TaskModel(
-      id: json['id'] as int,
-      userId: json['user_id'] as int,
-      title: json['title'] as String,
-      description: json['description'] as String?,
-      startDate: DateTime.parse(json['start_date'] as String),
-      status: TaskStatus.fromString(json['status'] as String?),
-      priority: TaskPriority.fromString(json['priority'] as String?),
+      id: json['id'] is int ? json['id'] as int : int.parse(json['id'].toString()),
+      userId: json['user_id'] is int
+          ? json['user_id'] as int
+          : (json['user_id'] != null ? int.parse(json['user_id'].toString()) : 0),
+      title: json['title']?.toString() ?? '',
+      description: json['description']?.toString(),
+      startDate: _parseDate(json['start_date']),
+      status: TaskStatus.fromString(json['status']?.toString()),
+      priority: TaskPriority.fromString(json['priority']?.toString()),
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'user_id': userId,
+  /// Converts to JSON for API requests
+  /// Note: user_id is excluded when creating a task if user_id is 0 or backend resolves it from auth
+  Map<String, dynamic> toJson({bool includeUserId = true}) {
+    final map = <String, dynamic>{
       'title': title,
-      'description': description,
-      'start_date': startDate.toIso8601String(),
+      if (description != null) 'description': description,
+      'start_date':
+          '${startDate.year.toString().padLeft(4, '0')}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}',
       'status': status.value,
       'priority': priority.value,
     };
+    if (id > 0) {
+      map['id'] = id;
+    }
+    if (includeUserId && userId > 0) {
+      map['user_id'] = userId;
+    }
+    return map;
   }
 
   TaskModel copyWith({

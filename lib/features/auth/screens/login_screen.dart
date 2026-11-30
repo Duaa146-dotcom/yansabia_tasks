@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/network/api_exception.dart';
 import '../models/user_role.dart';
 import '../services/auth_service.dart';
 import '../widgets/widgets.dart';
@@ -33,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _rememberMe = true;
   bool _isLoading = false;
 
-  final AuthService _authService = MockAuthService();
+  final AuthService _authService = LaravelAuthService();
 
   @override
   void dispose() {
@@ -102,17 +103,33 @@ class _LoginScreenState extends State<LoginScreen> {
       Navigator.of(context).pushReplacementNamed(AppRoutes.home);
     } catch (e) {
       if (!mounted) return;
+      String errorMsg = 'فشل تسجيل الدخول: يرجى التحقق من صحة البيانات المدخلة';
+      if (e is ValidationException) {
+        errorMsg = e.firstErrorMessage;
+      } else if (e is ApiException) {
+        errorMsg = e.message;
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'فشل تسجيل الدخول: يرجى التحقق من صحة البيانات المدخلة',
-            style: AppTypography.bodySmall.copyWith(color: Colors.white),
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  errorMsg,
+                  style: AppTypography.bodySmall.copyWith(color: Colors.white),
+                ),
+              ),
+            ],
           ),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
+          duration: const Duration(seconds: 4),
         ),
       );
     } finally {

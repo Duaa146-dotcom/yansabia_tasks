@@ -4,8 +4,9 @@
 class ApiEndpoints {
   ApiEndpoints._();
 
-  // Change this to your Laravel environment URL (e.g., http://10.0.2.2:8000/api/v1 for Android emulator)
-  static const String baseUrl = 'https://api.yanabia-alkhair.org/api/v1';
+  // Base URL for Laravel Sanctum REST API
+  // Using user laptop IP on local Wi-Fi for testing on real mobile devices
+  static const String baseUrl = 'http://192.168.1.6:8000/api/v1';
 
   // Auth & Profile
   static const String login = '/auth/login';
@@ -14,7 +15,8 @@ class ApiEndpoints {
 
   // Departments
   static const String departments = '/departments';
-  static String departmentUsers(int departmentId) => '/departments/$departmentId/users';
+  static String departmentUsers(int departmentId) =>
+      '/departments/$departmentId/users';
 
   // Tasks
   static const String tasks = '/tasks';
