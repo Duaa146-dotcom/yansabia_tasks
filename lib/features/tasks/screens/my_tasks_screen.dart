@@ -33,14 +33,15 @@ class MyTasksScreen extends StatefulWidget {
 }
 
 class _MyTasksScreenState extends State<MyTasksScreen> {
-  final AuthService _authService = MockAuthService();
-  final TaskService _taskService = MockTaskService();
+  final AuthService _authService = LaravelAuthService();
+  final TaskService _taskService = LaravelTaskService();
 
   TaskStatus _selectedStatus = TaskStatus.all;
   int _weekOffset = 0; // 0 = Current week, -1 = Previous week, 1 = Next week
 
   List<TaskModel> _allUserTasks = [];
   bool _isLoading = true;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -59,10 +60,12 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
   UserModel? get currentUser => _authService.currentUser;
 
   Future<void> _loadTasks() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
     try {
       final user = currentUser;
-      // Filter tasks assigned to current user
       final userId = user?.id;
       final tasks = await _taskService.getTasks(userId: userId);
 
@@ -74,7 +77,10 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        });
       }
     }
   }
@@ -264,6 +270,48 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 36),
                   child: CircularProgressIndicator(color: AppColors.primary),
+                ),
+              ),
+            ] else if (_errorMessage != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: AppColors.error,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.error.withOpacity(0.3)),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.cloud_off_rounded,
+                      size: 36,
+                      color: AppColors.error,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _errorMessage!,
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: _loadTasks,
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text('إعادة المحاولة'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ] else if (displayedTasks.isEmpty) ...[

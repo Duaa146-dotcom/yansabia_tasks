@@ -84,24 +84,24 @@ class ManagerEmployeeSelector extends StatelessWidget {
                   ),
                 ],
               ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySurface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFDCFCE7), width: 1),
-                ),
-                child: Text(
-                  departmentName,
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontFamily,
-                    color: AppColors.primarySurfaceText,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              // Container(
+              //   padding:
+              //       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              //   decoration: BoxDecoration(
+              //     color: AppColors.primarySurface,
+              //     borderRadius: BorderRadius.circular(14),
+              //     border: Border.all(color: const Color(0xFFDCFCE7), width: 1),
+              //   ),
+              //   child: Text(
+              //     departmentName,
+              //     style: TextStyle(
+              //       fontFamily: AppTypography.fontFamily,
+              //       color: AppColors.primarySurfaceText,
+              //       fontSize: 11,
+              //       fontWeight: FontWeight.w700,
+              //     ),
+              //   ),
+              // ),
             ],
           ),
 
@@ -116,10 +116,10 @@ class ManagerEmployeeSelector extends StatelessWidget {
                 final isSelected = user.id == selectedTargetUser.id;
                 final isManagerSelf = user.id == manager.id;
 
-                final displayName =
-                    isManagerSelf ? '${user.name} (أنا)' : user.name;
-                final subtitle =
-                    isManagerSelf ? 'مدير القسم' : user.jobTitle;
+                final displayName = isManagerSelf
+                    ? '${user.name} (أنا)'
+                    : user.name;
+                final subtitle = isManagerSelf ? 'مدير القسم' : user.jobTitle;
 
                 return Padding(
                   padding: const EdgeInsets.only(left: 8),
@@ -131,7 +131,9 @@ class ManagerEmployeeSelector extends StatelessWidget {
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: isSelected
                               ? AppColors.primary

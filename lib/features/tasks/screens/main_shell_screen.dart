@@ -21,7 +21,7 @@ class MainShellScreen extends StatefulWidget {
 class _MainShellScreenState extends State<MainShellScreen> {
   int _currentIndex = 0;
   int _myTasksRefreshTrigger = 0;
-  final AuthService _authService = MockAuthService();
+  final AuthService _authService = LaravelAuthService();
   String _departmentName = 'قسم تقنية المعلومات';
   bool _isDownloadingPdf = false;
 
@@ -94,13 +94,16 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        actionsPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 10,
+        ),
+        actionsPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
         title: Row(
           children: [
             Container(
@@ -173,8 +176,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (shouldLogout == true && mounted) {
       await _authService.logout();
       if (!mounted) return;
-      Navigator.of(context)
-          .pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
+      Navigator.of(
+        context,
+      ).pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
     }
   }
 
@@ -295,8 +299,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.primarySurface,
                   borderRadius: BorderRadius.circular(20),
@@ -305,9 +311,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 child: Text(
                   _departmentName,
                   style: AppTypography.bodySmall.copyWith(
+                    fontFamily: AppTypography.fontFamily,
                     color: AppColors.primarySurfaceText,
                     fontWeight: FontWeight.w700,
-                    fontSize: 11.5,
+                    fontSize: 12,
                   ),
                 ),
               ),
@@ -324,8 +331,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       shape: BoxShape.circle,
-                      border:
-                          Border.all(color: AppColors.borderLight, width: 1),
+                      border: Border.all(
+                        color: AppColors.borderLight,
+                        width: 1,
+                      ),
                       boxShadow: const [
                         BoxShadow(
                           color: Color(0x06000000),

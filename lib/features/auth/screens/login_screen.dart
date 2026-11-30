@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/network/api_exception.dart';
 import '../models/user_role.dart';
 import '../services/auth_service.dart';
 import '../widgets/widgets.dart';
@@ -33,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _rememberMe = true;
   bool _isLoading = false;
 
-  final AuthService _authService = MockAuthService();
+  final AuthService _authService = LaravelAuthService();
 
   @override
   void dispose() {
@@ -75,7 +76,11 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              const Icon(
+                Icons.check_circle_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -87,7 +92,9 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           backgroundColor: AppColors.primary,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -96,15 +103,33 @@ class _LoginScreenState extends State<LoginScreen> {
       Navigator.of(context).pushReplacementNamed(AppRoutes.home);
     } catch (e) {
       if (!mounted) return;
+      String errorMsg = 'فشل تسجيل الدخول: يرجى التحقق من صحة البيانات المدخلة';
+      if (e is ValidationException) {
+        errorMsg = e.firstErrorMessage;
+      } else if (e is ApiException) {
+        errorMsg = e.message;
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'فشل تسجيل الدخول: يرجى التحقق من صحة البيانات المدخلة',
-            style: AppTypography.bodySmall.copyWith(color: Colors.white),
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  errorMsg,
+                  style: AppTypography.bodySmall.copyWith(color: Colors.white),
+                ),
+              ),
+            ],
           ),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          duration: const Duration(seconds: 4),
         ),
       );
     } finally {
@@ -150,7 +175,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: AppColors.primarySurface,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.lock_reset_rounded, color: AppColors.primary, size: 22),
+                    child: const Icon(
+                      Icons.lock_reset_rounded,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -173,12 +202,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.alternate_email_rounded, color: AppColors.textSecondary, size: 18),
+                    const Icon(
+                      Icons.alternate_email_rounded,
+                      color: AppColors.textSecondary,
+                      size: 18,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'it-support@yanabi.org.sa',
-                        style: AppTypography.labelMedium.copyWith(color: AppColors.textPrimary),
+                        style: AppTypography.labelMedium.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
                   ],
@@ -191,7 +226,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: Text('حسناً، فهمت', style: AppTypography.buttonText),
                 ),
@@ -239,7 +276,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: AppColors.accentLight,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.headset_mic_outlined, color: AppColors.accent, size: 22),
+                    child: const Icon(
+                      Icons.headset_mic_outlined,
+                      color: AppColors.accent,
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Text(
@@ -272,7 +313,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: Text('إغلاق', style: AppTypography.buttonText),
                 ),
@@ -306,7 +349,12 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 Text(title, style: AppTypography.labelMedium),
                 const SizedBox(height: 2),
-                Text(detail, style: AppTypography.bodySmall.copyWith(color: AppColors.textPrimary)),
+                Text(
+                  detail,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ],
             ),
           ),
@@ -358,8 +406,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           // Field 1: User name / Email / Employee ID
                           AuthTextField(
-                            label: 'الرقم الوظيفي أو البريد الإلكتروني',
-                            hint: 'مثال: 10429 أو employee@yanabi.org.sa',
+                            label: 'اسم المستخدم',
+                            hint: 'مثال: ahmed10429 أو employee47',
                             controller: _userNameController,
                             keyboardType: TextInputType.emailAddress,
                             prefixIcon: const Icon(
@@ -369,7 +417,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
-                                return 'يرجى إدخال الرقم الوظيفي أو البريد الإلكتروني';
+                                return 'يرجى إدخال اسم المستخدم';
                               }
                               return null;
                             },
@@ -442,9 +490,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 24),
 
                   // 4. Security Governance Pill Badge
-                  const AuthSecurityBadge(),
+                  // const AuthSecurityBadge(),
 
-                  const SizedBox(height: 16),
+                  // const SizedBox(height: 16),
 
                   // 5. Help / Technical Support Footer
                   AuthSupportFooter(

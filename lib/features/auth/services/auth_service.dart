@@ -1,15 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/constants/api_endpoints.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../models/user_model.dart';
 import '../models/user_role.dart';
 import '../models/department_model.dart';
 
-/// Abstract Authentication Service Interface
-///
-/// Implemented by [MockAuthService] for current UI state and can be swapped
-/// with [LaravelAuthService] using [ApiClient] without altering screen or widget code.
+/// Authentication Service Interface
 abstract class AuthService {
   UserModel? get currentUser;
   bool get isAuthenticated;
@@ -22,12 +21,8 @@ abstract class AuthService {
     bool rememberMe = false,
   });
 
-  /// Reads and restores [UserModel] from SharedPreferences on startup
   Future<UserModel?> loadSavedSession();
-
-  /// Tries auto-login from cached session
   Future<bool> tryAutoLogin();
-
   Future<void> logout();
 
   Future<List<UserModel>> getDepartmentEmployees(int departmentId);
@@ -35,16 +30,17 @@ abstract class AuthService {
   Future<UserModel?> getUserById(int id);
 }
 
-/// In-Memory Mock Implementation with realistic Yanabi Al-Khair foundation users
-class MockAuthService implements AuthService {
-  // Key used to store persistent user session in SharedPreferences
+/// Laravel Sanctum REST API Implementation
+class LaravelAuthService implements AuthService {
   static const String cachedUserKey = 'cached_user';
+  static const String rememberMeKey = 'remember_me';
 
-  // Singleton pattern for accessible shared mock state
-  static final MockAuthService _instance = MockAuthService._internal();
-  factory MockAuthService() => _instance;
-  MockAuthService._internal();
+  // Singleton pattern
+  static final LaravelAuthService _instance = LaravelAuthService._internal();
+  factory LaravelAuthService() => _instance;
+  LaravelAuthService._internal();
 
+  final ApiClient _apiClient = ApiClient();
   final _authStateController = StreamController<UserModel?>.broadcast();
   UserModel? _currentUser;
 
@@ -52,88 +48,117 @@ class MockAuthService implements AuthService {
   UserModel? get currentUser => _currentUser;
 
   @override
-  bool get isAuthenticated => _currentUser != null;
+  bool get isAuthenticated => _currentUser != null && _apiClient.authToken != null;
 
   @override
   Stream<UserModel?> get authStateChanges => _authStateController.stream;
 
-  // Mock Departments strictly matching `department` table
-  static const List<DepartmentModel> mockDepartments = [
-    DepartmentModel(
-      id: 1,
-      name: 'قسم تقنية المعلومات',
-    ),
-    DepartmentModel(
-      id: 2,
-      name: 'قسم الرعاية الاجتماعية',
-    ),
-    DepartmentModel(
-      id: 3,
-      name: 'قسم تنمية الموارد المالية',
-    ),
-  ];
+  @override
+  Future<UserModel> login({
+    required String userName,
+    required String password,
+    required UserRole role,
+    bool rememberMe = false,
+  }) async {
+    try {
+      final response = await _apiClient.post(
+        ApiEndpoints.login,
+        body: {
+          'user_name': userName,
+          'password': password,
+          'role': role.value,
+          'remember_me': rememberMe,
+        },
+      );
 
-  // Mock Manager matching Figma screenshot identity
-  static const UserModel mockManager = UserModel(
-    id: 1,
-    departmentId: 1,
-    name: 'م. أحمد الكعبي',
-    userName: 'ahmed.manager',
-    jobTitle: 'مدير إدارة تقنية المعلومات',
-    role: UserRole.manager,
-  );
+      if (response == null || response is! Map) {
+        throw ApiException(message: 'استجابة غير متوقعة من الخادم');
+      }
 
-  // Mock Employees in IT Department strictly matching `users` table
-  static const List<UserModel> _mockEmployees = [
-    UserModel(
-      id: 2,
-      departmentId: 1,
-      name: 'م. أحمد الكعبي',
-      userName: 'ahmed.k',
-      jobTitle: 'مهندس برمجيات أول',
-      role: UserRole.employee,
-    ),
-    UserModel(
-      id: 3,
-      departmentId: 1,
-      name: 'سارة العتيبي',
-      userName: 'sara.otb',
-      jobTitle: 'مهندسة برمجيات',
-      role: UserRole.employee,
-    ),
-    UserModel(
-      id: 4,
-      departmentId: 1,
-      name: 'خالد الدوسري',
-      userName: 'khaled.d',
-      jobTitle: 'أخصائي شبكات ودعم فني',
-      role: UserRole.employee,
-    ),
-    UserModel(
-      id: 5,
-      departmentId: 1,
-      name: 'نورة القحطاني',
-      userName: 'noura.q',
-      jobTitle: 'محللة نظم قواعد بيانات',
-      role: UserRole.employee,
-    ),
-  ];
+      final data = response['data'] as Map<String, dynamic>?;
+      if (data == null) {
+        throw ApiException(message: response['message']?.toString() ?? 'فشل تسجيل الدخول');
+      }
+
+      final token = data['token']?.toString();
+      if (token == null || token.isEmpty) {
+        throw ApiException(message: 'لم يتم استلام رمز المصادقة من الخادم');
+      }
+
+      // Store token
+      await _apiClient.setToken(token);
+
+      // Parse user
+      final userJson = data['user'] as Map<String, dynamic>;
+      final user = UserModel.fromJson(userJson);
+
+      _currentUser = user;
+      _authStateController.add(user);
+
+      // Cache session in SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(rememberMeKey, rememberMe);
+      if (rememberMe) {
+        await prefs.setString(cachedUserKey, jsonEncode(user.toJson()));
+      } else {
+        await prefs.remove(cachedUserKey);
+      }
+
+      return user;
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(message: 'حدث خطأ أثناء تسجيل الدخول: ${e.toString()}');
+    }
+  }
 
   @override
   Future<UserModel?> loadSavedSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final userJson = prefs.getString(cachedUserKey);
-      if (userJson != null && userJson.isNotEmpty) {
-        final Map<String, dynamic> map = jsonDecode(userJson);
-        _currentUser = UserModel.fromJson(map);
-        _authStateController.add(_currentUser);
-        return _currentUser;
+      await _apiClient.initToken();
+
+      final token = _apiClient.authToken;
+      if (token == null || token.isEmpty) {
+        _currentUser = null;
+        return null;
       }
-    } catch (e) {
-      debugPrint('Failed to load saved session from SharedPreferences: $e');
+
+      final rememberMe = prefs.getBool(rememberMeKey) ?? true;
+      if (!rememberMe) {
+        await logout();
+        return null;
+      }
+
+      // Check cached user first for instant display
+      final cachedJson = prefs.getString(cachedUserKey);
+      if (cachedJson != null) {
+        try {
+          _currentUser = UserModel.fromJson(jsonDecode(cachedJson));
+        } catch (_) {}
+      }
+
+      // Verify with backend /auth/me
+      try {
+        final response = await _apiClient.get(ApiEndpoints.currentUser);
+        if (response is Map && response['data'] != null) {
+          final liveUser = UserModel.fromJson(response['data'] as Map<String, dynamic>);
+          _currentUser = liveUser;
+          await prefs.setString(cachedUserKey, jsonEncode(liveUser.toJson()));
+        }
+      } catch (e) {
+        // If 401, clear session
+        if (e is UnauthorizedException) {
+          await logout();
+          return null;
+        }
+      }
+
+      _authStateController.add(_currentUser);
+      return _currentUser;
+    } catch (_) {
+      return null;
     }
-    return null;
   }
 
   @override
@@ -143,79 +168,60 @@ class MockAuthService implements AuthService {
   }
 
   @override
-  Future<UserModel> login({
-    required String userName,
-    required String password,
-    required UserRole role,
-    bool rememberMe = false,
-  }) async {
-    // Simulate slight network latency
-    await Future.delayed(const Duration(milliseconds: 400));
-
-    if (role == UserRole.manager) {
-      _currentUser = mockManager;
-    } else {
-      // Find matching employee by user_name or default to Ahmed Al-Kaabi
-      _currentUser = _mockEmployees.firstWhere(
-        (u) => u.userName.toLowerCase() == userName.toLowerCase(),
-        orElse: () => _mockEmployees.first,
-      );
-    }
-
-    // Persist or clear session based on rememberMe flag
-    final prefs = await SharedPreferences.getInstance();
-    if (rememberMe) {
-      await prefs.setString(cachedUserKey, jsonEncode(_currentUser!.toJson()));
-    } else {
-      await prefs.remove(cachedUserKey);
-    }
-
-    _authStateController.add(_currentUser);
-    return _currentUser!;
-  }
-
-  /// Switch user role directly (convenient for UI demoing & testing)
-  void switchRole(UserRole role) {
-    if (role == UserRole.manager) {
-      _currentUser = mockManager;
-    } else {
-      _currentUser = _mockEmployees[0];
-    }
-    _authStateController.add(_currentUser);
-  }
-
-  @override
   Future<void> logout() async {
-    await Future.delayed(const Duration(milliseconds: 200));
-    _currentUser = null;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(cachedUserKey);
-    } catch (e) {
-      debugPrint('Failed to clear cached session: $e');
-    }
+      if (_apiClient.authToken != null) {
+        await _apiClient.post(ApiEndpoints.logout).catchError((_) => null);
+      }
+    } catch (_) {}
+
+    await _apiClient.setToken(null);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(cachedUserKey);
+    await prefs.remove(rememberMeKey);
+
+    _currentUser = null;
     _authStateController.add(null);
   }
 
   @override
   Future<List<UserModel>> getDepartmentEmployees(int departmentId) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    return _mockEmployees.where((u) => u.departmentId == departmentId).toList();
+    try {
+      final response = await _apiClient.get(ApiEndpoints.departmentUsers(departmentId));
+      if (response is Map && response['data'] is List) {
+        final list = response['data'] as List;
+        return list.map((e) => UserModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+      return [];
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(message: 'تعذر جلب موظفي القسم: ${e.toString()}');
+    }
   }
 
   @override
   Future<List<DepartmentModel>> getDepartments() async {
-    await Future.delayed(const Duration(milliseconds: 100));
-    return mockDepartments;
+    try {
+      final response = await _apiClient.get(ApiEndpoints.departments);
+      if (response is Map && response['data'] is List) {
+        final list = response['data'] as List;
+        return list.map((e) => DepartmentModel.fromJson(e as Map<String, dynamic>)).toList();
+      }
+      return [];
+    } catch (e) {
+      if (e is ApiException) rethrow;
+      throw ApiException(message: 'تعذر جلب الأقسام: ${e.toString()}');
+    }
   }
 
   @override
   Future<UserModel?> getUserById(int id) async {
-    if (mockManager.id == id) return mockManager;
-    try {
-      return _mockEmployees.firstWhere((u) => u.id == id);
-    } catch (_) {
-      return null;
+    if (_currentUser?.id == id) return _currentUser;
+    if (_currentUser?.departmentId != null) {
+      final emps = await getDepartmentEmployees(_currentUser!.departmentId);
+      final match = emps.where((e) => e.id == id).toList();
+      if (match.isNotEmpty) return match.first;
     }
+    return null;
   }
 }

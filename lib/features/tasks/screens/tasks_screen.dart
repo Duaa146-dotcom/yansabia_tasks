@@ -25,8 +25,8 @@ class TasksScreen extends StatefulWidget {
 }
 
 class _TasksScreenState extends State<TasksScreen> {
-  final AuthService _authService = MockAuthService();
-  final TaskService _taskService = MockTaskService();
+  final AuthService _authService = LaravelAuthService();
+  final TaskService _taskService = LaravelTaskService();
 
   TaskStatus _selectedStatus = TaskStatus.all;
   List<TaskModel> _tasks = [];
